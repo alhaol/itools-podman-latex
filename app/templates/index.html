@@ -1,0 +1,2626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="author" content="Ibrahim Abu Alhaol">
+<title>LaTeX Editor</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23282a36'/%3E%3Ctext x='8' y='46' font-family='serif' font-size='38' font-weight='bold' fill='%2350fa7b'%3EL%3C/text%3E%3Ctext x='30' y='50' font-family='monospace' font-size='22' fill='%23bd93f9'%3ETeX%3C/text%3E%3C/svg%3E">
+
+<!-- CodeMirror CSS -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/eclipse.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/matchesonscrollbar.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+
+<style>
+/* ===== CSS Variables ===== */
+:root {
+  --bg: #282a36;
+  --bg-light: #44475a;
+  --bg-darker: #21222c;
+  --fg: #f8f8f2;
+  --accent: #bd93f9;
+  --green: #50fa7b;
+  --red: #ff5555;
+  --yellow: #f1fa8c;
+  --cyan: #8be9fd;
+  --orange: #ffb86c;
+  --comment: #6272a4;
+  --toolbar-height: 48px;
+  --statusbar-height: 28px;
+  --sidebar-width: 240px;
+}
+
+body.light-theme {
+  --bg: #ffffff;
+  --bg-light: #f4f4f5;
+  --bg-darker: #e4e4e7;
+  --fg: #18181b;
+  --accent: #7c3aed;
+  --green: #16a34a;
+  --red: #dc2626;
+  --yellow: #ca8a04;
+  --cyan: #0891b2;
+  --orange: #ea580c;
+  --comment: #71717a;
+}
+body.light-theme .tree-children { border-left-color: rgba(0,0,0,0.1); }
+body.light-theme .tree-item-actions button:hover { background: rgba(0,0,0,0.08); }
+body.light-theme .tree-item-actions button.danger:hover { background: rgba(220,38,38,0.1); }
+
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ===== Scrollbar ===== */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--bg-darker); }
+::-webkit-scrollbar-thumb { background: var(--comment); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* ===== Toolbar ===== */
+#toolbar {
+  height: var(--toolbar-height);
+  min-height: var(--toolbar-height);
+  background: var(--bg-darker);
+  border-bottom: 1px solid var(--bg-light);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  gap: 6px;
+  z-index: 100;
+}
+
+.toolbar-btn {
+  background: var(--bg-light);
+  color: var(--fg);
+  border: 1px solid transparent;
+  padding: 6px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+.toolbar-btn:hover { background: var(--accent); color: #fff; }
+.toolbar-btn.active { border-color: var(--accent); background: rgba(189,147,249,0.2); }
+
+.toolbar-sep {
+  width: 1px;
+  height: 28px;
+  background: var(--comment);
+  opacity: 0.4;
+  margin: 0 4px;
+}
+
+.toolbar-label {
+  font-size: 12px;
+  color: var(--comment);
+  margin-right: 4px;
+}
+
+/* Toggle switch */
+.toggle-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--comment);
+}
+.toggle-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  cursor: pointer;
+}
+.toggle-switch input { display: none; }
+.toggle-slider {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-light);
+  border-radius: 10px;
+  transition: background 0.2s;
+}
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--fg);
+  border-radius: 50%;
+  transition: transform 0.2s;
+}
+.toggle-switch input:checked + .toggle-slider { background: var(--accent); }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+.toolbar-spacer { flex: 1; }
+
+/* ===== Main Layout ===== */
+#main-container {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ===== Sidebar ===== */
+#sidebar {
+  width: var(--sidebar-width);
+  min-width: 0;
+  background: var(--bg-darker);
+  border-right: 1px solid var(--bg-light);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 0.2s;
+  position: relative;
+  z-index: 10;
+}
+#sidebar.collapsed { width: 0; min-width: 0; border-right: none; }
+
+.sidebar-header {
+  height: 36px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: var(--bg-light);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--comment);
+}
+.sidebar-header-actions {
+  display: flex;
+  gap: 2px;
+}
+.sidebar-header-actions button {
+  background: none;
+  border: none;
+  color: var(--comment);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.1s, background 0.1s;
+}
+.sidebar-header-actions button:hover { color: var(--fg); background: var(--bg); }
+
+#file-tree {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 0;
+  min-height: 0;
+}
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  padding: 3px 8px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+  user-select: none;
+  transition: background 0.1s;
+  position: relative;
+  border-radius: 4px;
+  margin: 1px 4px;
+  height: 28px;
+}
+.tree-item:hover { background: var(--bg-light); }
+.tree-item.active { background: rgba(189,147,249,0.18); color: var(--accent); }
+.tree-item.drag-over { background: rgba(139,233,253,0.15); outline: 1px dashed var(--cyan); }
+.tree-chevron {
+  width: 16px; height: 16px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  margin-right: 2px; transition: transform 0.15s; font-size: 10px; color: var(--comment);
+}
+.tree-chevron.open { transform: rotate(90deg); }
+.tree-chevron.hidden { visibility: hidden; }
+.tree-item-icon { margin-right: 6px; flex-shrink: 0; display: flex; align-items: center; }
+.tree-item-icon svg { width: 16px; height: 16px; }
+.tree-item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.tree-item-actions {
+  display: none;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.tree-item:hover .tree-item-actions { display: flex; }
+.tree-item-actions button {
+  background: none;
+  border: none;
+  color: var(--comment);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  line-height: 1;
+  transition: color 0.1s, background 0.1s;
+}
+.tree-item-actions button:hover { color: var(--fg); background: rgba(255,255,255,0.1); }
+.tree-item-actions button.danger:hover { color: var(--red); background: rgba(255,85,85,0.15); }
+
+.tree-children { padding-left: 12px; border-left: 1px solid rgba(255,255,255,0.06); margin-left: 19px; }
+.tree-children.collapsed { display: none; }
+.tree-empty { padding: 24px 16px; text-align: center; color: var(--comment); font-size: 12px; line-height: 1.6; }
+
+/* Drop zone overlay for file tree */
+#file-tree.drag-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: rgba(189,147,249,0.05);
+}
+
+/* Outline panel */
+.sidebar-section-header {
+  height: 32px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--bg-light);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--comment);
+  border-top: 1px solid var(--bg);
+  cursor: pointer;
+}
+#outline-panel {
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.outline-item {
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.1s;
+}
+.outline-item:hover { background: var(--bg-light); }
+.outline-item.level-chapter { padding-left: 10px; font-weight: bold; }
+.outline-item.level-section { padding-left: 16px; }
+.outline-item.level-subsection { padding-left: 28px; font-size: 11px; }
+.outline-item.level-subsubsection { padding-left: 40px; font-size: 11px; color: var(--comment); }
+
+/* Sidebar resize handle */
+#sidebar-resize {
+  width: 4px;
+  cursor: col-resize;
+  background: transparent;
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  z-index: 11;
+}
+#sidebar-resize:hover { background: var(--accent); }
+
+/* ===== Editor + PDF Area ===== */
+#content-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#editor-pdf-wrapper {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Editor pane */
+#editor-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  overflow: hidden;
+}
+
+/* Tabs bar */
+#tabs-bar {
+  height: 32px;
+  min-height: 32px;
+  background: var(--bg-darker);
+  border-bottom: 1px solid var(--bg-light);
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+#tabs-bar::-webkit-scrollbar { height: 2px; }
+
+.tab {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 12px;
+  cursor: pointer;
+  border-right: 1px solid var(--bg-light);
+  white-space: nowrap;
+  gap: 6px;
+  min-width: 0;
+  background: var(--bg-darker);
+  color: var(--comment);
+  transition: background 0.1s;
+}
+.tab:hover { background: var(--bg); }
+.tab.active { background: var(--bg); color: var(--fg); border-bottom: 2px solid var(--accent); }
+.tab-modified {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--orange);
+  flex-shrink: 0;
+  display: none;
+}
+.tab.modified .tab-modified { display: block; }
+.tab-name { overflow: hidden; text-overflow: ellipsis; }
+.tab-close {
+  font-size: 14px;
+  opacity: 0.5;
+  cursor: pointer;
+  flex-shrink: 0;
+  line-height: 1;
+  padding: 2px;
+  border-radius: 3px;
+}
+.tab-close:hover { opacity: 1; background: var(--red); color: #fff; }
+
+/* CodeMirror wrapper */
+#editor-wrapper {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+#editor-wrapper .CodeMirror {
+  height: 100%;
+  font-size: 14px;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Source Code Pro', Consolas, monospace;
+  line-height: 1.5;
+}
+
+/* Error line highlight */
+.error-line {
+  background: rgba(255, 85, 85, 0.15) !important;
+  border-left: 3px solid var(--red) !important;
+}
+.error-widget {
+  background: rgba(255, 85, 85, 0.1);
+  border: 1px solid rgba(255, 85, 85, 0.3);
+  border-left: 3px solid var(--red);
+  color: var(--red);
+  font-size: 12px;
+  padding: 2px 8px;
+  margin: 2px 0 2px 20px;
+  border-radius: 3px;
+  font-family: monospace;
+}
+
+/* Resizer between editor and PDF */
+#editor-pdf-resizer {
+  width: 5px;
+  cursor: col-resize;
+  background: var(--bg-light);
+  transition: background 0.2s;
+  flex-shrink: 0;
+}
+#editor-pdf-resizer:hover { background: var(--accent); }
+
+/* PDF pane */
+#pdf-pane {
+  width: 50%;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-darker);
+}
+
+#pdf-header {
+  height: 32px;
+  min-height: 32px;
+  background: var(--bg-light);
+  border-bottom: 1px solid var(--bg-darker);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+.pdf-zoom-btn {
+  background: var(--bg);
+  border: 1px solid var(--comment);
+  color: var(--fg);
+  width: 28px;
+  height: 24px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pdf-zoom-btn:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
+#pdf-zoom-display { font-size: 12px; color: var(--fg); min-width: 40px; text-align: center; }
+
+#pdf-container {
+  flex: 1;
+  overflow: auto;
+  background: #525659;
+  position: relative;
+}
+
+#pdf-iframe {
+  border: none;
+  transform-origin: top left;
+  background: white;
+}
+
+.pdf-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--comment);
+  gap: 12px;
+  font-size: 14px;
+}
+.pdf-placeholder-icon { font-size: 48px; opacity: 0.4; }
+
+/* ===== Bottom Panel (Log/Terminal) ===== */
+#bottom-panel-resizer {
+  height: 4px;
+  cursor: row-resize;
+  background: var(--bg-light);
+  flex-shrink: 0;
+  display: none;
+}
+#bottom-panel-resizer:hover { background: var(--accent); }
+#bottom-panel-resizer.visible { display: block; }
+
+#bottom-panel {
+  height: 0;
+  min-height: 0;
+  background: var(--bg-darker);
+  border-top: 1px solid var(--bg-light);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: height 0.15s;
+}
+#bottom-panel.open { height: 200px; }
+
+#bottom-panel-header {
+  height: 30px;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  background: var(--bg-light);
+  padding: 0 10px;
+  gap: 2px;
+}
+.bottom-tab {
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--comment);
+  border-radius: 3px 3px 0 0;
+  transition: background 0.1s;
+}
+.bottom-tab:hover { color: var(--fg); }
+.bottom-tab.active { color: var(--fg); background: var(--bg-darker); }
+.bottom-panel-spacer { flex: 1; }
+.bottom-panel-btn {
+  background: none;
+  border: none;
+  color: var(--comment);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 3px;
+}
+.bottom-panel-btn:hover { color: var(--fg); background: var(--bg); }
+
+#bottom-panel-content {
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+}
+
+#log-output {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--fg);
+  line-height: 1.4;
+}
+
+#problems-list {
+  display: none;
+}
+.problem-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.problem-item:hover { background: var(--bg-light); }
+.problem-icon { color: var(--red); flex-shrink: 0; }
+.problem-line { color: var(--accent); flex-shrink: 0; font-family: monospace; }
+.problem-msg { color: var(--fg); }
+
+/* ===== Status Bar ===== */
+#statusbar {
+  height: var(--statusbar-height);
+  min-height: var(--statusbar-height);
+  background: var(--bg-darker);
+  border-top: 1px solid var(--bg-light);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 11px;
+  color: var(--comment);
+  gap: 16px;
+  z-index: 100;
+}
+#statusbar-left { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+#statusbar-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.breadcrumb-sep { color: var(--comment); opacity: 0.5; margin: 0 2px; }
+.breadcrumb-part { cursor: pointer; }
+.breadcrumb-part:hover { color: var(--accent); }
+
+.status-item { display: flex; align-items: center; gap: 4px; }
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.status-dot.error { background: var(--red); }
+.status-dot.compiling { background: var(--yellow); animation: pulse 0.8s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+/* ===== Modal ===== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.modal {
+  background: var(--bg);
+  border: 1px solid var(--bg-light);
+  border-radius: 8px;
+  padding: 24px;
+  min-width: 500px;
+  max-width: 90vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+.modal-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 16px;
+  color: var(--fg);
+}
+.modal-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--bg-light);
+  border-radius: 4px;
+  background: var(--bg-darker);
+  color: var(--fg);
+  font-size: 14px;
+  margin-bottom: 16px;
+  outline: none;
+}
+.modal-input:focus { border-color: var(--accent); }
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.modal-btn {
+  padding: 8px 20px;
+  border-radius: 4px;
+  border: 1px solid var(--bg-light);
+  background: var(--bg-light);
+  color: var(--fg);
+  cursor: pointer;
+  font-size: 13px;
+}
+.modal-btn:hover { background: var(--comment); }
+.modal-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.modal-btn.primary:hover { opacity: 0.85; }
+
+/* Template grid */
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.template-card {
+  background: var(--bg-darker);
+  border: 2px solid var(--bg-light);
+  border-radius: 6px;
+  padding: 14px 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.template-card:hover { border-color: var(--comment); }
+.template-card.selected { border-color: var(--accent); background: rgba(189,147,249,0.1); }
+.template-card-icon { font-size: 24px; margin-bottom: 6px; }
+.template-card-name { font-size: 13px; font-weight: 600; color: var(--fg); }
+.template-card-desc { font-size: 10px; color: var(--comment); margin-top: 4px; }
+
+/* Context menu */
+#context-menu {
+  position: fixed;
+  background: var(--bg);
+  border: 1px solid var(--bg-light);
+  border-radius: 6px;
+  padding: 4px 0;
+  min-width: 160px;
+  z-index: 2000;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+  display: none;
+}
+.ctx-item {
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ctx-item:hover { background: var(--bg-light); }
+.ctx-item.danger { color: var(--red); }
+.ctx-sep { height: 1px; background: var(--bg-light); margin: 4px 0; }
+
+/* CodeMirror hint overrides for dark theme */
+.CodeMirror-hints {
+  background: var(--bg) !important;
+  border: 1px solid var(--bg-light) !important;
+  border-radius: 4px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+body.light-theme .CodeMirror-hints {
+  background: #fff !important;
+  border: 1px solid #d4d4d8 !important;
+}
+.CodeMirror-hint {
+  color: var(--fg) !important;
+  padding: 4px 10px !important;
+  font-size: 13px !important;
+}
+.CodeMirror-hint-active {
+  background: var(--accent) !important;
+  color: #fff !important;
+}
+
+/* CM Dialog overrides */
+.CodeMirror-dialog {
+  background: var(--bg-darker) !important;
+  color: var(--fg) !important;
+  border-bottom: 1px solid var(--bg-light) !important;
+  padding: 4px 8px !important;
+}
+body.light-theme .CodeMirror-dialog {
+  background: #f4f4f5 !important;
+  color: #18181b !important;
+}
+.CodeMirror-dialog input {
+  background: var(--bg) !important;
+  color: var(--fg) !important;
+  border: 1px solid var(--comment) !important;
+  border-radius: 3px;
+  padding: 2px 6px;
+}
+
+/* Notification toast */
+#toast {
+  position: fixed;
+  bottom: 48px;
+  right: 20px;
+  background: var(--bg-light);
+  color: var(--fg);
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  z-index: 3000;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.3s, transform 0.3s;
+  pointer-events: none;
+  border-left: 3px solid var(--accent);
+}
+#toast.show { opacity: 1; transform: translateY(0); }
+#toast.success { border-left-color: var(--green); }
+#toast.error { border-left-color: var(--red); }
+
+/* Loading overlay */
+#compile-spinner {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 50;
+  font-size: 14px;
+  color: var(--accent);
+  background: var(--bg-darker);
+  padding: 12px 20px;
+  border-radius: 6px;
+  border: 1px solid var(--bg-light);
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===== TOOLBAR ===== -->
+<div id="toolbar">
+  <button class="toolbar-btn" onclick="showNewFileModal()" title="New File">New</button>
+  <button class="toolbar-btn" onclick="saveDocument()" title="Save (Ctrl+S)">Save</button>
+  <button class="toolbar-btn" onclick="compileLatex()" title="Compile (Ctrl+Enter)" style="background:var(--accent);color:#fff;">Compile</button>
+  <div class="toolbar-sep"></div>
+
+  <div class="toggle-wrap">
+    <label class="toggle-switch">
+      <input type="checkbox" id="auto-compile-toggle" onchange="toggleAutoCompile()">
+      <span class="toggle-slider"></span>
+    </label>
+    <span>Auto-compile</span>
+  </div>
+
+  <div class="toggle-wrap">
+    <label class="toggle-switch">
+      <input type="checkbox" id="auto-save-toggle" onchange="toggleAutoSave()" checked>
+      <span class="toggle-slider"></span>
+    </label>
+    <span>Auto-save</span>
+  </div>
+
+  <div class="toolbar-sep"></div>
+
+  <button class="toolbar-btn" onclick="promptInstallPackage()" title="Install Package (Ctrl+Shift+P)">Package</button>
+  <button class="toolbar-btn" id="sidebar-toggle-btn" onclick="toggleSidebar()" title="Toggle Sidebar (Ctrl+B)">Sidebar</button>
+  <button class="toolbar-btn" onclick="toggleLogPanel()" title="Toggle Log (Ctrl+`)">Log</button>
+
+  <div class="toolbar-spacer"></div>
+
+  <button class="toolbar-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Dark/Light Theme">Light</button>
+</div>
+
+<!-- ===== MAIN CONTAINER ===== -->
+<div id="main-container">
+
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <span>Explorer</span>
+      <div class="sidebar-header-actions">
+        <button onclick="promptNewFile()" title="New File">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M9 1H4a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5l-4-4zm3 13H4V2h4v4h4v8z"/><path d="M7 7v2H5v1h2v2h1V10h2V9H8V7z"/></svg>
+        </button>
+        <button onclick="promptNewFolder()" title="New Folder">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M14 4H8l-1-1H2a1 1 0 00-1 1v8a1 1 0 001 1h12a1 1 0 001-1V5a1 1 0 00-1-1zm0 8H2V4h4.5l1 1H14v7z"/><path d="M7 7v2H5v1h2v2h1V10h2V9H8V7z"/></svg>
+        </button>
+        <button onclick="triggerUpload()" title="Upload File">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M7.4 2L8 1.3 8.6 2l3 3.5-.6.5-2.5-2.9V10h-1V3.1L4.9 6l-.6-.5z"/><path d="M2 13v-2H1v3h14v-3h-1v2z"/></svg>
+        </button>
+        <button onclick="refreshTree()" title="Refresh">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 2a.5.5 0 00-.5.5V5a5 5 0 10.3 6.8l-.9-.5A4 4 0 118 4a4 4 0 013.2 1.6H9v1h5V2.5a.5.5 0 00-.5-.5z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="file-tree"></div>
+
+    <div class="sidebar-section-header" onclick="toggleOutline()">
+      Document Outline
+    </div>
+    <div id="outline-panel"></div>
+
+    <div id="sidebar-resize"></div>
+
+    <!-- Hidden file input for upload -->
+    <input type="file" id="upload-input" multiple style="display:none" onchange="handleUpload(event)">
+  </div>
+
+  <!-- Content: editor + PDF -->
+  <div id="content-area">
+    <div id="editor-pdf-wrapper">
+
+      <!-- Editor Pane -->
+      <div id="editor-pane">
+        <div id="tabs-bar"></div>
+        <div id="editor-wrapper">
+          <textarea id="code-editor"></textarea>
+        </div>
+      </div>
+
+      <!-- Resizer -->
+      <div id="editor-pdf-resizer"></div>
+
+      <!-- PDF Pane -->
+      <div id="pdf-pane">
+        <div id="pdf-header">
+          <button class="pdf-zoom-btn" onclick="pdfZoomOut()" title="Zoom Out">&minus;</button>
+          <span id="pdf-zoom-display">100%</span>
+          <button class="pdf-zoom-btn" onclick="pdfZoomIn()" title="Zoom In">+</button>
+          <button class="pdf-zoom-btn" onclick="pdfFitWidth()" title="Fit Width" style="width:auto;padding:0 8px;font-size:11px;">Fit</button>
+        </div>
+        <div id="pdf-container">
+          <div class="pdf-placeholder" id="pdf-placeholder">
+            <div class="pdf-placeholder-icon">PDF</div>
+            <div>Click <b>Compile</b> to generate PDF</div>
+          </div>
+          <iframe id="pdf-iframe" style="display:none;"></iframe>
+          <div id="compile-spinner">Compiling...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Panel Resizer -->
+    <div id="bottom-panel-resizer"></div>
+
+    <!-- Bottom Panel -->
+    <div id="bottom-panel">
+      <div id="bottom-panel-header">
+        <div class="bottom-tab active" data-panel="output" onclick="switchBottomTab('output')">Output</div>
+        <div class="bottom-tab" data-panel="problems" onclick="switchBottomTab('problems')">Problems</div>
+        <div class="bottom-panel-spacer"></div>
+        <button class="bottom-panel-btn" onclick="clearLog()">Clear</button>
+        <button class="bottom-panel-btn" onclick="toggleLogPanel()">Close</button>
+      </div>
+      <div id="bottom-panel-content">
+        <div id="log-output"></div>
+        <div id="problems-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== STATUS BAR ===== -->
+<div id="statusbar">
+  <div id="statusbar-left">
+    <div class="status-item">
+      <div class="status-dot" id="status-dot"></div>
+      <span id="status-text">Ready</span>
+    </div>
+    <span style="opacity:0.3">|</span>
+    <div class="breadcrumb" id="breadcrumb"></div>
+  </div>
+  <div id="statusbar-right">
+    <span id="status-modified" style="display:none;color:var(--orange);">Modified</span>
+    <span id="cursor-pos">Ln 1, Col 1</span>
+    <span>LaTeX</span>
+    <span style="opacity:0.3">|</span>
+    <span>by Ibrahim Abu Alhaol</span>
+  </div>
+</div>
+
+<!-- ===== CONTEXT MENU ===== -->
+<div id="context-menu">
+  <div class="ctx-item" onclick="ctxRename()">Rename</div>
+  <div class="ctx-item" onclick="ctxNewFile()">New File</div>
+  <div class="ctx-item" onclick="ctxNewFolder()">New Folder</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item danger" onclick="ctxDelete()">Delete</div>
+</div>
+
+<!-- ===== TOAST ===== -->
+<div id="toast"></div>
+
+<!-- ===== CDN Scripts ===== -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/stex/stex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/search.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/searchcursor.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/jump-to-line.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/matchesonscrollbar.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/scroll/annotatescrollbar.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+
+<script>
+/* =============================================================================
+   STATE
+============================================================================= */
+
+const DEFAULT_TEMPLATE = `\\documentclass[12pt]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage{amsmath}
+\\usepackage{graphicx}
+\\usepackage{hyperref}
+
+\\title{My Document}
+\\author{Author Name}
+\\date{\\today}
+
+\\begin{document}
+
+\\maketitle
+
+\\section{Introduction}
+Hello, World! This is a sample \\LaTeX{} document.
+
+\\section{Mathematics}
+Here is a famous equation:
+\\[ E = mc^2 \\]
+
+And an integral:
+\\[ \\int_{0}^{\\infty} e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2} \\]
+
+\\end{document}`;
+
+let editor; // CodeMirror instance
+let autoCompileOnSave = localStorage.getItem('latex-editor-auto-compile') === 'true';
+let autoSaveEnabled = localStorage.getItem('latex-editor-auto-save') !== 'false'; // default ON
+let currentTheme = localStorage.getItem('latex-editor-theme') || 'dark';
+
+// Tabs
+let tabs = [];
+let activeTabId = null;
+let tabIdCounter = 0;
+
+// PDF
+let pdfZoom = 1.0;
+let pdfScrollTop = 0;
+let pdfScrollLeft = 0;
+
+// Error markers
+let errorMarkers = [];
+let errorWidgets = [];
+
+// Context menu
+let ctxTargetPath = '';
+let ctxTargetIsDir = false;
+
+// Auto-save timer
+let autoSaveTimer = null;
+
+// Outline
+let outlineVisible = true;
+let outlineUpdateTimer = null;
+
+// Bottom panel
+let bottomPanelOpen = false;
+let currentBottomTab = 'output';
+
+// Compilation
+let isCompiling = false;
+
+/* =============================================================================
+   TEMPLATES
+============================================================================= */
+
+const TEMPLATES = {
+  blank: {
+    name: 'Blank',
+    icon: 'doc',
+    desc: 'Minimal document',
+    content: `\\documentclass{article}
+\\begin{document}
+
+\\end{document}`
+  },
+  article: {
+    name: 'Article',
+    icon: 'art',
+    desc: 'Full article with sections',
+    content: `\\documentclass[12pt]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage{amsmath}
+\\usepackage{graphicx}
+\\usepackage{hyperref}
+
+\\title{Title}
+\\author{Author}
+\\date{\\today}
+
+\\begin{document}
+\\maketitle
+
+\\section{Introduction}
+
+\\section{Methods}
+
+\\section{Results}
+
+\\section{Conclusion}
+
+\\end{document}`
+  },
+  beamer: {
+    name: 'Beamer',
+    icon: 'slides',
+    desc: 'Presentation slides',
+    content: `\\documentclass{beamer}
+\\usetheme{Madrid}
+\\usecolortheme{default}
+
+\\title{Presentation Title}
+\\author{Author Name}
+\\date{\\today}
+
+\\begin{document}
+
+\\begin{frame}
+\\titlepage
+\\end{frame}
+
+\\begin{frame}{Outline}
+\\tableofcontents
+\\end{frame}
+
+\\section{Introduction}
+\\begin{frame}{Introduction}
+\\begin{itemize}
+\\item Point 1
+\\item Point 2
+\\end{itemize}
+\\end{frame}
+
+\\section{Main Content}
+\\begin{frame}{Main Content}
+Content here.
+\\end{frame}
+
+\\end{document}`
+  },
+  letter: {
+    name: 'Letter',
+    icon: 'mail',
+    desc: 'Formal letter',
+    content: `\\documentclass{letter}
+\\signature{Your Name}
+\\address{Your Address}
+
+\\begin{document}
+\\begin{letter}{Recipient \\\\ Address}
+\\opening{Dear Sir or Madam,}
+
+Letter body here.
+
+\\closing{Sincerely,}
+\\end{letter}
+\\end{document}`
+  },
+  report: {
+    name: 'Report',
+    icon: 'book',
+    desc: 'Report with chapters',
+    content: `\\documentclass[12pt]{report}
+\\usepackage[utf8]{inputenc}
+\\usepackage{amsmath}
+\\usepackage{graphicx}
+\\usepackage{hyperref}
+
+\\title{Report Title}
+\\author{Author Name}
+\\date{\\today}
+
+\\begin{document}
+\\maketitle
+\\tableofcontents
+
+\\chapter{Introduction}
+
+\\chapter{Background}
+
+\\chapter{Methodology}
+
+\\chapter{Results}
+
+\\chapter{Conclusion}
+
+\\end{document}`
+  },
+  ieee: {
+    name: 'IEEE Paper',
+    icon: 'conf',
+    desc: 'Two-column IEEE paper',
+    content: `\\documentclass[conference]{IEEEtran}
+\\usepackage{cite}
+\\usepackage{amsmath}
+\\usepackage{graphicx}
+
+\\title{Paper Title}
+\\author{\\IEEEauthorblockN{Author Name}
+\\IEEEauthorblockA{Affiliation}}
+
+\\begin{document}
+\\maketitle
+
+\\begin{abstract}
+Abstract text here.
+\\end{abstract}
+
+\\section{Introduction}
+
+\\section{Related Work}
+
+\\section{Methodology}
+
+\\section{Results}
+
+\\section{Conclusion}
+
+\\bibliographystyle{IEEEtran}
+\\bibliography{references}
+
+\\end{document}`
+  },
+  resume: {
+    name: 'Resume/CV',
+    icon: 'user',
+    desc: 'Basic CV template',
+    content: `\\documentclass[11pt]{article}
+\\usepackage[margin=1in]{geometry}
+\\usepackage{enumitem}
+\\usepackage{hyperref}
+\\pagestyle{empty}
+
+\\begin{document}
+
+\\begin{center}
+{\\LARGE \\textbf{Your Name}} \\\\
+email@example.com | (123) 456-7890 | City, State
+\\end{center}
+
+\\section*{Education}
+\\textbf{University Name} \\hfill 2020--2024 \\\\
+Degree, Major
+
+\\section*{Experience}
+\\textbf{Job Title} -- Company \\hfill 2024--Present \\\\
+\\begin{itemize}[leftmargin=*]
+\\item Responsibility 1
+\\item Responsibility 2
+\\end{itemize}
+
+\\section*{Skills}
+Skill 1, Skill 2, Skill 3
+
+\\end{document}`
+  }
+};
+
+/* =============================================================================
+   LATEX AUTOCOMPLETE SNIPPETS
+============================================================================= */
+
+const LATEX_SNIPPETS = [
+  { text: '\\begin{equation}\n\t\n\\end{equation}', displayText: '\\begin{equation}...\\end{equation}' },
+  { text: '\\begin{align}\n\t\n\\end{align}', displayText: '\\begin{align}...\\end{align}' },
+  { text: '\\begin{figure}[h]\n\\centering\n\\includegraphics[width=\\textwidth]{}\n\\caption{}\n\\label{fig:}\n\\end{figure}', displayText: '\\begin{figure}...\\end{figure}' },
+  { text: '\\begin{table}[h]\n\\centering\n\\begin{tabular}{}\n\\hline\n\\end{tabular}\n\\caption{}\n\\label{tab:}\n\\end{table}', displayText: '\\begin{table}...\\end{table}' },
+  { text: '\\begin{itemize}\n\\item \n\\end{itemize}', displayText: '\\begin{itemize}...\\end{itemize}' },
+  { text: '\\begin{enumerate}\n\\item \n\\end{enumerate}', displayText: '\\begin{enumerate}...\\end{enumerate}' },
+  { text: '\\begin{verbatim}\n\n\\end{verbatim}', displayText: '\\begin{verbatim}...\\end{verbatim}' },
+  { text: '\\section{}', displayText: '\\section{}' },
+  { text: '\\subsection{}', displayText: '\\subsection{}' },
+  { text: '\\subsubsection{}', displayText: '\\subsubsection{}' },
+  { text: '\\textbf{}', displayText: '\\textbf{}' },
+  { text: '\\textit{}', displayText: '\\textit{}' },
+  { text: '\\underline{}', displayText: '\\underline{}' },
+  { text: '\\frac{}{}', displayText: '\\frac{}{}' },
+  { text: '\\sqrt{}', displayText: '\\sqrt{}' },
+  { text: '\\sum_{}^{}', displayText: '\\sum_{}^{}' },
+  { text: '\\int_{}^{}', displayText: '\\int_{}^{}' },
+  { text: '\\lim_{}', displayText: '\\lim_{}' },
+  { text: '\\infty', displayText: '\\infty' },
+  { text: '\\alpha', displayText: '\\alpha' },
+  { text: '\\beta', displayText: '\\beta' },
+  { text: '\\gamma', displayText: '\\gamma' },
+  { text: '\\delta', displayText: '\\delta' },
+  { text: '\\epsilon', displayText: '\\epsilon' },
+  { text: '\\theta', displayText: '\\theta' },
+  { text: '\\lambda', displayText: '\\lambda' },
+  { text: '\\pi', displayText: '\\pi' },
+  { text: '\\sigma', displayText: '\\sigma' },
+  { text: '\\omega', displayText: '\\omega' },
+  { text: '\\usepackage{}', displayText: '\\usepackage{}' },
+  { text: '\\documentclass{}', displayText: '\\documentclass{}' },
+  { text: '\\cite{}', displayText: '\\cite{}' },
+  { text: '\\ref{}', displayText: '\\ref{}' },
+  { text: '\\label{}', displayText: '\\label{}' },
+  { text: '\\includegraphics[width=]{} ', displayText: '\\includegraphics[width=]{}' },
+  { text: '\\bibliography{}', displayText: '\\bibliography{}' },
+  { text: '\\bibliographystyle{}', displayText: '\\bibliographystyle{}' }
+];
+
+/* =============================================================================
+   INITIALIZATION
+============================================================================= */
+
+document.addEventListener('DOMContentLoaded', function() {
+  initEditor();
+  initTheme();
+  initToggles();
+  initResizers();
+  initKeyboardShortcuts();
+  initDefaultTab();
+  refreshTree();
+  startAutoSave();
+});
+
+function initEditor() {
+  editor = CodeMirror.fromTextArea(document.getElementById('code-editor'), {
+    mode: 'stex',
+    theme: currentTheme === 'dark' ? 'dracula' : 'eclipse',
+    lineNumbers: true,
+    matchBrackets: true,
+    autoCloseBrackets: true,
+    indentUnit: 2,
+    tabSize: 2,
+    indentWithTabs: false,
+    lineWrapping: true,
+    extraKeys: {
+      'Ctrl-Enter': function() { compileLatex(); },
+      'Ctrl-S': function() { saveDocument(); },
+      'Ctrl-Space': function(cm) { cm.showHint({ hint: latexHint, completeSingle: false }); },
+      'Ctrl-B': function() { toggleSidebar(); },
+      'Ctrl-`': function() { toggleLogPanel(); },
+      'Ctrl-Shift-P': function() { promptInstallPackage(); }
+    }
+  });
+
+  // Cursor position tracking
+  editor.on('cursorActivity', function() {
+    const pos = editor.getCursor();
+    document.getElementById('cursor-pos').textContent = `Ln ${pos.line + 1}, Col ${pos.ch + 1}`;
+  });
+
+  // Track changes for modified state
+  editor.on('change', function() {
+    markActiveTabModified();
+    debounceUpdateOutline();
+  });
+
+  // Trigger autocomplete on backslash
+  editor.on('inputRead', function(cm, change) {
+    if (change.text && change.text[0] === '\\') {
+      setTimeout(function() {
+        cm.showHint({ hint: latexHint, completeSingle: false });
+      }, 50);
+    }
+  });
+}
+
+/* =============================================================================
+   LATEX HINT FUNCTION
+============================================================================= */
+
+function latexHint(cm) {
+  const cur = cm.getCursor();
+  const line = cm.getLine(cur.line);
+
+  // Find the start of the command (backslash)
+  let start = cur.ch;
+  while (start > 0 && line[start - 1] !== '\\') {
+    start--;
+  }
+  if (start > 0 && line[start - 1] === '\\') {
+    start--; // include the backslash
+  }
+
+  const typed = line.slice(start, cur.ch).toLowerCase();
+
+  const filtered = LATEX_SNIPPETS.filter(function(s) {
+    return s.displayText.toLowerCase().indexOf(typed) === 0 ||
+           s.displayText.toLowerCase().indexOf(typed.replace('\\', '')) >= 0;
+  });
+
+  if (filtered.length === 0) return null;
+
+  return {
+    list: filtered.map(function(s) {
+      return {
+        text: s.text,
+        displayText: s.displayText,
+        hint: function(cm, data, completion) {
+          cm.replaceRange(completion.text, { line: cur.line, ch: start }, cur);
+        }
+      };
+    }),
+    from: { line: cur.line, ch: start },
+    to: cur
+  };
+}
+
+/* =============================================================================
+   THEME
+============================================================================= */
+
+function initTheme() {
+  if (currentTheme === 'light') {
+    document.body.classList.add('light-theme');
+    document.getElementById('theme-toggle-btn').textContent = 'Dark';
+  } else {
+    document.getElementById('theme-toggle-btn').textContent = 'Light';
+  }
+}
+
+function toggleTheme() {
+  if (currentTheme === 'dark') {
+    currentTheme = 'light';
+    document.body.classList.add('light-theme');
+    editor.setOption('theme', 'eclipse');
+    document.getElementById('theme-toggle-btn').textContent = 'Dark';
+  } else {
+    currentTheme = 'dark';
+    document.body.classList.remove('light-theme');
+    editor.setOption('theme', 'dracula');
+    document.getElementById('theme-toggle-btn').textContent = 'Light';
+  }
+  localStorage.setItem('latex-editor-theme', currentTheme);
+}
+
+/* =============================================================================
+   TOGGLES
+============================================================================= */
+
+function initToggles() {
+  document.getElementById('auto-compile-toggle').checked = autoCompileOnSave;
+  document.getElementById('auto-save-toggle').checked = autoSaveEnabled;
+}
+
+function toggleAutoCompile() {
+  autoCompileOnSave = document.getElementById('auto-compile-toggle').checked;
+  localStorage.setItem('latex-editor-auto-compile', autoCompileOnSave);
+  showToast(autoCompileOnSave ? 'Auto-compile enabled' : 'Auto-compile disabled');
+}
+
+function toggleAutoSave() {
+  autoSaveEnabled = document.getElementById('auto-save-toggle').checked;
+  localStorage.setItem('latex-editor-auto-save', autoSaveEnabled);
+  showToast(autoSaveEnabled ? 'Auto-save enabled' : 'Auto-save disabled');
+}
+
+/* =============================================================================
+   TABS
+============================================================================= */
+
+function initDefaultTab() {
+  addTab('document.tex', 'document.tex', DEFAULT_TEMPLATE, false);
+}
+
+function generateTabId() {
+  return 'tab-' + (++tabIdCounter);
+}
+
+function addTab(path, name, content, switchTo) {
+  // Check if already open
+  const existing = tabs.find(function(t) { return t.path === path; });
+  if (existing) {
+    if (switchTo !== false) switchToTab(existing.id);
+    return existing;
+  }
+
+  const tab = {
+    id: generateTabId(),
+    path: path,
+    name: name || path.split('/').pop(),
+    content: content || '',
+    savedContent: content || '',
+    modified: false
+  };
+  tabs.push(tab);
+  if (switchTo !== false) switchToTab(tab.id);
+  renderTabs();
+  return tab;
+}
+
+function switchToTab(tabId) {
+  // Save current editor content to current tab
+  if (activeTabId) {
+    const current = tabs.find(function(t) { return t.id === activeTabId; });
+    if (current && editor) {
+      current.content = editor.getValue();
+    }
+  }
+
+  activeTabId = tabId;
+  const tab = tabs.find(function(t) { return t.id === tabId; });
+  if (tab && editor) {
+    editor.setValue(tab.content);
+    editor.clearHistory();
+    editor.refresh();
+  }
+  renderTabs();
+  updateBreadcrumb();
+  updateModifiedStatus();
+  updateOutline();
+}
+
+function closeTab(tabId, evt) {
+  if (evt) { evt.stopPropagation(); }
+
+  const idx = tabs.findIndex(function(t) { return t.id === tabId; });
+  if (idx === -1) return;
+
+  const tab = tabs[idx];
+  if (tab.modified) {
+    if (!confirm('Unsaved changes in "' + tab.name + '". Close anyway?')) return;
+  }
+
+  tabs.splice(idx, 1);
+
+  if (activeTabId === tabId) {
+    if (tabs.length > 0) {
+      const newIdx = Math.min(idx, tabs.length - 1);
+      switchToTab(tabs[newIdx].id);
+    } else {
+      activeTabId = null;
+      if (editor) editor.setValue('');
+    }
+  }
+  renderTabs();
+}
+
+function renderTabs() {
+  const bar = document.getElementById('tabs-bar');
+  bar.innerHTML = '';
+  tabs.forEach(function(tab) {
+    const el = document.createElement('div');
+    el.className = 'tab' + (tab.id === activeTabId ? ' active' : '') + (tab.modified ? ' modified' : '');
+    el.onclick = function() { switchToTab(tab.id); };
+
+    el.innerHTML =
+      '<span class="tab-modified"></span>' +
+      '<span class="tab-name">' + escapeHtml(tab.name) + '</span>' +
+      '<span class="tab-close" onclick="closeTab(\'' + tab.id + '\', event)">&times;</span>';
+    bar.appendChild(el);
+  });
+}
+
+function markActiveTabModified() {
+  const tab = tabs.find(function(t) { return t.id === activeTabId; });
+  if (!tab) return;
+  tab.content = editor.getValue();
+  const wasModified = tab.modified;
+  tab.modified = tab.content !== tab.savedContent;
+  if (wasModified !== tab.modified) {
+    renderTabs();
+    updateModifiedStatus();
+  }
+}
+
+function markActiveTabSaved() {
+  const tab = tabs.find(function(t) { return t.id === activeTabId; });
+  if (!tab) return;
+  tab.savedContent = editor.getValue();
+  tab.content = tab.savedContent;
+  tab.modified = false;
+  renderTabs();
+  updateModifiedStatus();
+}
+
+function updateModifiedStatus() {
+  const tab = tabs.find(function(t) { return t.id === activeTabId; });
+  const el = document.getElementById('status-modified');
+  if (tab && tab.modified) {
+    el.style.display = '';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+function getActiveTabPath() {
+  const tab = tabs.find(function(t) { return t.id === activeTabId; });
+  return tab ? tab.path : 'document.tex';
+}
+
+function getActiveTabName() {
+  const tab = tabs.find(function(t) { return t.id === activeTabId; });
+  return tab ? tab.name : 'document.tex';
+}
+
+/* =============================================================================
+   BREADCRUMB
+============================================================================= */
+
+function updateBreadcrumb() {
+  const bc = document.getElementById('breadcrumb');
+  const path = getActiveTabPath();
+  const parts = path.split('/').filter(Boolean);
+  bc.innerHTML = '';
+  parts.forEach(function(p, i) {
+    if (i > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'breadcrumb-sep';
+      sep.textContent = '/';
+      bc.appendChild(sep);
+    }
+    const span = document.createElement('span');
+    span.className = 'breadcrumb-part';
+    span.textContent = p;
+    bc.appendChild(span);
+  });
+}
+
+/* =============================================================================
+   SIDEBAR / FILE TREE
+============================================================================= */
+
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  sidebar.classList.toggle('collapsed');
+}
+
+async function refreshTree() {
+  try {
+    const resp = await fetch('/api/tree');
+    const data = await resp.json();
+    renderTree(data.tree || []);
+  } catch (e) {
+    console.error('Failed to load tree:', e);
+    document.getElementById('file-tree').innerHTML = '<div style="padding:12px;color:var(--comment);font-size:12px;">Failed to load files</div>';
+  }
+}
+
+function renderTree(items, container, depth) {
+  if (!container) {
+    container = document.getElementById('file-tree');
+    container.innerHTML = '';
+    depth = 0;
+  }
+
+  if (depth === 0 && (!items || items.length === 0)) {
+    container.innerHTML = '<div class="tree-empty">No files yet.<br>Create a file or upload one to get started.</div>';
+    return;
+  }
+
+  items.forEach(function(item) {
+    const div = document.createElement('div');
+    div.className = 'tree-item';
+    div.setAttribute('data-path', item.path || item.name);
+    div.setAttribute('data-type', item.type || 'file');
+    div.setAttribute('draggable', 'true');
+
+    const isDir = item.type === 'directory' || item.type === 'folder';
+    const icon = isDir ? FOLDER_ICON_CLOSED : getFileIcon(item.name);
+    const chevron = isDir ? '<span class="tree-chevron">' + CHEVRON_SVG + '</span>' : '<span class="tree-chevron hidden"></span>';
+
+    div.innerHTML =
+      chevron +
+      '<span class="tree-item-icon">' + icon + '</span>' +
+      '<span class="tree-item-name">' + escapeHtml(item.name) + '</span>' +
+      '<span class="tree-item-actions">' +
+      (isDir ? '<button onclick="event.stopPropagation();promptNewFileInFolder(\'' + escapeAttr(item.path || item.name) + '\')" title="New file here"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>' : '') +
+      '<button class="danger" onclick="event.stopPropagation();deleteItem(\'' + escapeAttr(item.path || item.name) + '\')" title="Delete"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M11 3H5V2h6v1zm2 1H3v1h1v8a1 1 0 001 1h6a1 1 0 001-1V5h1V4zm-2 1v8H5V5h6z"/></svg></button>' +
+      '</span>';
+
+    // Click handler
+    if (isDir) {
+      div.onclick = function(e) {
+        e.stopPropagation();
+        const children = div.nextElementSibling;
+        if (children && children.classList.contains('tree-children')) {
+          var isCollapsed = children.classList.toggle('collapsed');
+          var chevronEl = div.querySelector('.tree-chevron');
+          var iconEl = div.querySelector('.tree-item-icon');
+          if (isCollapsed) {
+            chevronEl.classList.remove('open');
+            iconEl.innerHTML = FOLDER_ICON_CLOSED;
+          } else {
+            chevronEl.classList.add('open');
+            iconEl.innerHTML = FOLDER_ICON_OPEN;
+          }
+        }
+      };
+    } else {
+      div.onclick = function() { openFile(item.path || item.name); };
+    }
+
+    // Context menu
+    div.oncontextmenu = function(e) {
+      e.preventDefault();
+      showContextMenu(e.clientX, e.clientY, item.path || item.name, isDir);
+    };
+
+    // Drag & drop for move
+    div.ondragstart = function(e) {
+      e.dataTransfer.setData('text/plain', item.path || item.name);
+      e.dataTransfer.effectAllowed = 'move';
+    };
+    div.ondragover = function(e) {
+      if (isDir) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        div.classList.add('drag-over');
+      }
+    };
+    div.ondragleave = function() { div.classList.remove('drag-over'); };
+    div.ondrop = function(e) {
+      e.preventDefault();
+      div.classList.remove('drag-over');
+      if (isDir) {
+        const srcPath = e.dataTransfer.getData('text/plain');
+        if (srcPath && srcPath !== (item.path || item.name)) {
+          moveItem(srcPath, item.path || item.name);
+        }
+      }
+    };
+
+    container.appendChild(div);
+
+    // Children for directories
+    if (isDir && item.children && item.children.length > 0) {
+      const childDiv = document.createElement('div');
+      childDiv.className = 'tree-children';
+      renderTree(item.children, childDiv, (depth || 0) + 1);
+      container.appendChild(childDiv);
+    }
+  });
+
+  // Drag-drop for upload on file tree area
+  if (depth === 0) {
+    const tree = document.getElementById('file-tree');
+    tree.ondragover = function(e) { e.preventDefault(); tree.classList.add('drag-active'); };
+    tree.ondragleave = function(e) {
+      if (!tree.contains(e.relatedTarget)) tree.classList.remove('drag-active');
+    };
+    tree.ondrop = function(e) {
+      e.preventDefault();
+      tree.classList.remove('drag-active');
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        handleFilesDrop(e.dataTransfer.files);
+      }
+    };
+  }
+}
+
+function getFileIcon(name) {
+  if (!name) return '<svg width="16" height="16" viewBox="0 0 16 16" fill="#6272a4"><path d="M9 1H4a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5l-4-4zm3 13H4V2h4v4h4v8z"/></svg>';
+  var ext = name.split('.').pop().toLowerCase();
+  var colors = { tex: '#50fa7b', bib: '#f1fa8c', pdf: '#ff5555', cls: '#bd93f9', sty: '#bd93f9', bst: '#f1fa8c', log: '#6272a4', txt: '#8be9fd' };
+  var imgExts = ['png','jpg','jpeg','gif','svg','bmp','webp'];
+  if (imgExts.indexOf(ext) !== -1) {
+    return '<svg width="16" height="16" viewBox="0 0 16 16" fill="#8be9fd"><path d="M14 1H2a1 1 0 00-1 1v12a1 1 0 001 1h12a1 1 0 001-1V2a1 1 0 00-1-1zm0 13H2V2h12v12z"/><circle cx="5" cy="5" r="1.5"/><path d="M2 14l4-5 2 2 3-4 3 4v3H2z"/></svg>';
+  }
+  var c = colors[ext] || '#6272a4';
+  if (ext === 'tex') {
+    return '<svg width="16" height="16" viewBox="0 0 16 16" fill="' + c + '"><path d="M9 1H4a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5l-4-4zm3 13H4V2h4v4h4v8z"/><text x="8" y="11.5" font-size="5" font-weight="bold" fill="' + c + '" text-anchor="middle" font-family="monospace">T</text></svg>';
+  }
+  if (ext === 'pdf') {
+    return '<svg width="16" height="16" viewBox="0 0 16 16" fill="' + c + '"><path d="M9 1H4a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5l-4-4zm3 13H4V2h4v4h4v8z"/><text x="8" y="11.5" font-size="4.5" font-weight="bold" fill="' + c + '" text-anchor="middle" font-family="sans-serif">PDF</text></svg>';
+  }
+  return '<svg width="16" height="16" viewBox="0 0 16 16" fill="' + c + '"><path d="M9 1H4a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5l-4-4zm3 13H4V2h4v4h4v8z"/></svg>';
+}
+
+var FOLDER_ICON_CLOSED = '<svg width="16" height="16" viewBox="0 0 16 16" fill="#ffb86c"><path d="M14.5 5H7.7l-1-1.5H1.5a.5.5 0 00-.5.5v8.5a.5.5 0 00.5.5h13a.5.5 0 00.5-.5V5.5a.5.5 0 00-.5-.5z"/></svg>';
+var FOLDER_ICON_OPEN = '<svg width="16" height="16" viewBox="0 0 16 16" fill="#ffb86c"><path d="M1.5 4A.5.5 0 011 3.5V3h5.2l1 1.5H14.5a.5.5 0 01.5.5V6H1V4z"/><path d="M.5 6h14l-1.5 7H2z" opacity="0.7"/></svg>';
+var CHEVRON_SVG = '<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M3 1l4 4-4 4z"/></svg>';
+
+async function openFile(path) {
+  // Check if already open in a tab
+  const existing = tabs.find(function(t) { return t.path === path; });
+  if (existing) {
+    switchToTab(existing.id);
+    return;
+  }
+
+  try {
+    const resp = await fetch('/api/read-file?path=' + encodeURIComponent(path));
+    const data = await resp.json();
+    if (data.content !== undefined) {
+      const name = path.split('/').pop();
+      const tab = addTab(path, name, data.content);
+      tab.savedContent = data.content;
+    } else {
+      showToast('Failed to open file', 'error');
+    }
+  } catch (e) {
+    showToast('Failed to open file: ' + e.message, 'error');
+  }
+}
+
+async function deleteItem(path) {
+  if (!confirm('Delete "' + path + '"?')) return;
+  try {
+    const resp = await fetch('/api/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('Deleted', 'success');
+      refreshTree();
+    } else {
+      showToast('Delete failed: ' + (data.error || ''), 'error');
+    }
+  } catch (e) {
+    showToast('Delete failed: ' + e.message, 'error');
+  }
+}
+
+async function moveItem(srcPath, destDir) {
+  try {
+    const resp = await fetch('/api/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ src_path: srcPath, dest_dir: destDir })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('Moved', 'success');
+      refreshTree();
+    } else {
+      showToast('Move failed: ' + (data.error || ''), 'error');
+    }
+  } catch (e) {
+    showToast('Move failed: ' + e.message, 'error');
+  }
+}
+
+function promptNewFile() {
+  const name = prompt('File name:', 'newfile.tex');
+  if (!name) return;
+  createFile(name, '');
+}
+
+function promptNewFolder() {
+  const name = prompt('Folder name:');
+  if (!name) return;
+  createFolder(name);
+}
+
+async function createFolder(path) {
+  try {
+    const resp = await fetch('/api/create-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('Folder created', 'success');
+      refreshTree();
+    } else {
+      showToast('Error: ' + (data.error || ''), 'error');
+    }
+  } catch (e) {
+    showToast('Error: ' + e.message, 'error');
+  }
+}
+
+function promptNewFileInFolder(folder) {
+  const name = prompt('File name:', 'newfile.tex');
+  if (!name) return;
+  const path = folder ? folder + '/' + name : name;
+  createFile(path, '');
+}
+
+async function createFile(path, content) {
+  try {
+    const resp = await fetch('/api/create-file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path, content: content || '' })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('File created', 'success');
+      refreshTree();
+      openFile(path);
+    } else {
+      showToast('Error: ' + (data.error || ''), 'error');
+    }
+  } catch (e) {
+    showToast('Error: ' + e.message, 'error');
+  }
+}
+
+/* =============================================================================
+   UPLOAD
+============================================================================= */
+
+function triggerUpload() {
+  document.getElementById('upload-input').click();
+}
+
+async function handleUpload(event) {
+  const files = event.target.files;
+  if (!files || files.length === 0) return;
+  for (let i = 0; i < files.length; i++) {
+    await uploadFile(files[i]);
+  }
+  event.target.value = '';
+  refreshTree();
+}
+
+async function handleFilesDrop(files) {
+  for (let i = 0; i < files.length; i++) {
+    await uploadFile(files[i]);
+  }
+  refreshTree();
+}
+
+async function uploadFile(file) {
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('dest_dir', '');
+
+    const resp = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('Uploaded: ' + (data.filename || file.name), 'success');
+      // If image, insert at cursor
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (['png', 'jpg', 'jpeg', 'gif', 'svg', 'pdf', 'eps'].indexOf(ext) >= 0) {
+        const insertText = '\\includegraphics{' + (data.filename || file.name) + '}';
+        editor.replaceRange(insertText, editor.getCursor());
+      }
+    } else {
+      showToast('Upload failed: ' + (data.error || ''), 'error');
+    }
+  } catch (e) {
+    showToast('Upload failed: ' + e.message, 'error');
+  }
+}
+
+/* =============================================================================
+   CONTEXT MENU
+============================================================================= */
+
+function showContextMenu(x, y, path, isDir) {
+  ctxTargetPath = path;
+  ctxTargetIsDir = isDir;
+  const menu = document.getElementById('context-menu');
+  menu.style.display = 'block';
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+
+  // Adjust if off screen
+  const rect = menu.getBoundingClientRect();
+  if (rect.right > window.innerWidth) menu.style.left = (x - rect.width) + 'px';
+  if (rect.bottom > window.innerHeight) menu.style.top = (y - rect.height) + 'px';
+}
+
+function hideContextMenu() {
+  document.getElementById('context-menu').style.display = 'none';
+}
+
+document.addEventListener('click', function() { hideContextMenu(); });
+
+function ctxRename() {
+  hideContextMenu();
+  const newName = prompt('New name:', ctxTargetPath.split('/').pop());
+  if (!newName) return;
+  const parts = ctxTargetPath.split('/');
+  parts[parts.length - 1] = newName;
+  const newPath = parts.join('/');
+  renameItem(ctxTargetPath, newPath);
+}
+
+async function renameItem(oldPath, newPath) {
+  try {
+    const resp = await fetch('/api/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old_path: oldPath, new_path: newPath })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('Renamed', 'success');
+      refreshTree();
+      // Update tab path if open
+      const tab = tabs.find(function(t) { return t.path === oldPath; });
+      if (tab) {
+        tab.path = newPath;
+        tab.name = newPath.split('/').pop();
+        renderTabs();
+        updateBreadcrumb();
+      }
+    } else {
+      showToast('Rename failed: ' + (data.error || ''), 'error');
+    }
+  } catch (e) {
+    showToast('Rename failed: ' + e.message, 'error');
+  }
+}
+
+function ctxNewFile() {
+  hideContextMenu();
+  const dir = ctxTargetIsDir ? ctxTargetPath : ctxTargetPath.split('/').slice(0, -1).join('/');
+  promptNewFileInFolder(dir);
+}
+
+function ctxNewFolder() {
+  hideContextMenu();
+  const dir = ctxTargetIsDir ? ctxTargetPath : ctxTargetPath.split('/').slice(0, -1).join('/');
+  const name = prompt('Folder name:');
+  if (!name) return;
+  createFolder(dir ? dir + '/' + name : name);
+}
+
+function ctxDelete() {
+  hideContextMenu();
+  deleteItem(ctxTargetPath);
+}
+
+/* =============================================================================
+   SAVE
+============================================================================= */
+
+async function saveDocument() {
+  const content = editor.getValue();
+  const path = getActiveTabPath();
+  const filename = getActiveTabName();
+
+  setStatus('saving', 'Saving...');
+
+  try {
+    // Try save-file API first (for project files)
+    const resp = await fetch('/api/save-file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path, content: content })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      markActiveTabSaved();
+      showToast('Saved', 'success');
+      setStatus('ready', 'Ready');
+
+      if (autoCompileOnSave) {
+        compileLatex();
+      }
+    } else {
+      // Fallback to /save endpoint
+      const resp2 = await fetch('/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ latex_content: content, filename: filename })
+      });
+      const data2 = await resp2.json();
+      if (data2.success) {
+        markActiveTabSaved();
+        showToast('Saved', 'success');
+        setStatus('ready', 'Ready');
+        if (autoCompileOnSave) compileLatex();
+      } else {
+        showToast('Save failed: ' + (data2.error || ''), 'error');
+        setStatus('error', 'Save failed');
+      }
+    }
+  } catch (e) {
+    showToast('Save error: ' + e.message, 'error');
+    setStatus('error', 'Save error');
+  }
+}
+
+/* =============================================================================
+   AUTO-SAVE
+============================================================================= */
+
+function startAutoSave() {
+  if (autoSaveTimer) clearInterval(autoSaveTimer);
+  autoSaveTimer = setInterval(function() {
+    if (!autoSaveEnabled) return;
+    const tab = tabs.find(function(t) { return t.id === activeTabId; });
+    if (tab && tab.modified) {
+      autoSaveFile();
+    }
+  }, 30000);
+}
+
+async function autoSaveFile() {
+  const content = editor.getValue();
+  const path = getActiveTabPath();
+
+  try {
+    const resp = await fetch('/api/save-file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path, content: content })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      markActiveTabSaved();
+      showToast('Auto-saved', 'success');
+    }
+  } catch (e) {
+    // Silent fail for auto-save
+    console.warn('Auto-save failed:', e);
+  }
+}
+
+/* =============================================================================
+   COMPILE
+============================================================================= */
+
+async function compileLatex() {
+  if (isCompiling) return;
+  isCompiling = true;
+
+  const content = editor.getValue();
+  const filename = getActiveTabName();
+
+  // Save scroll pos
+  const pdfCont = document.getElementById('pdf-container');
+  pdfScrollTop = pdfCont.scrollTop;
+  pdfScrollLeft = pdfCont.scrollLeft;
+
+  // Clear errors
+  clearErrors();
+
+  // UI
+  setStatus('compiling', 'Compiling...');
+  document.getElementById('compile-spinner').style.display = 'block';
+
+  // Check if bibtex needed
+  const useBibtex = content.indexOf('\\bibliography{') >= 0 || content.indexOf('\\addbibresource{') >= 0;
+
+  try {
+    const resp = await fetch('/compile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        latex_content: content,
+        filename: filename,
+        use_bibtex: useBibtex
+      })
+    });
+    const data = await resp.json();
+
+    // Log output
+    if (data.log) {
+      appendLog(data.log);
+    }
+
+    if (data.success && data.pdf_url) {
+      // Show PDF
+      const iframe = document.getElementById('pdf-iframe');
+      const placeholder = document.getElementById('pdf-placeholder');
+      placeholder.style.display = 'none';
+      iframe.style.display = 'block';
+      iframe.src = data.pdf_url;
+      applyPdfZoom();
+
+      iframe.onload = function() {
+        // Restore scroll
+        setTimeout(function() {
+          pdfCont.scrollTop = pdfScrollTop;
+          pdfCont.scrollLeft = pdfScrollLeft;
+        }, 100);
+      };
+
+      setStatus('ready', 'Compiled successfully');
+      showToast('Compiled successfully', 'success');
+      markActiveTabSaved();
+    } else {
+      setStatus('error', 'Compilation failed');
+      showToast('Compilation failed', 'error');
+
+      // Open log panel on error
+      if (!bottomPanelOpen) toggleLogPanel();
+    }
+
+    // Handle errors
+    if (data.errors && data.errors.length > 0) {
+      highlightErrors(data.errors);
+      renderProblems(data.errors);
+    }
+
+  } catch (e) {
+    showToast('Compile error: ' + e.message, 'error');
+    setStatus('error', 'Compile error');
+    appendLog('Network error: ' + e.message);
+  }
+
+  document.getElementById('compile-spinner').style.display = 'none';
+  isCompiling = false;
+}
+
+/* =============================================================================
+   ERROR HIGHLIGHTING
+============================================================================= */
+
+function clearErrors() {
+  errorMarkers.forEach(function(line) {
+    editor.removeLineClass(line, 'background', 'error-line');
+  });
+  errorMarkers = [];
+
+  errorWidgets.forEach(function(w) {
+    editor.removeLineWidget(w);
+  });
+  errorWidgets = [];
+}
+
+function highlightErrors(errors) {
+  errors.forEach(function(err) {
+    if (err.line && err.line > 0) {
+      const lineNum = err.line - 1;
+      if (lineNum < editor.lineCount()) {
+        editor.addLineClass(lineNum, 'background', 'error-line');
+        errorMarkers.push(lineNum);
+
+        // Add error widget
+        const msgDiv = document.createElement('div');
+        msgDiv.className = 'error-widget';
+        msgDiv.textContent = err.message || 'Error on this line';
+        const widget = editor.addLineWidget(lineNum, msgDiv, { coverGutter: false, noHScroll: true });
+        errorWidgets.push(widget);
+      }
+    }
+  });
+}
+
+/* =============================================================================
+   PDF ZOOM
+============================================================================= */
+
+function pdfZoomIn() {
+  pdfZoom = Math.min(3.0, pdfZoom + 0.1);
+  applyPdfZoom();
+}
+
+function pdfZoomOut() {
+  pdfZoom = Math.max(0.5, pdfZoom - 0.1);
+  applyPdfZoom();
+}
+
+function pdfFitWidth() {
+  const container = document.getElementById('pdf-container');
+  const cw = container.clientWidth;
+  // Assume standard PDF width ~816px (US letter at 96dpi)
+  pdfZoom = cw / 816;
+  pdfZoom = Math.max(0.5, Math.min(3.0, pdfZoom));
+  applyPdfZoom();
+}
+
+function applyPdfZoom() {
+  const iframe = document.getElementById('pdf-iframe');
+  const container = document.getElementById('pdf-container');
+  iframe.style.transform = 'scale(' + pdfZoom + ')';
+  iframe.style.width = (100 / pdfZoom) + '%';
+  iframe.style.height = (100 / pdfZoom) + '%';
+  document.getElementById('pdf-zoom-display').textContent = Math.round(pdfZoom * 100) + '%';
+}
+
+/* =============================================================================
+   LOG / BOTTOM PANEL
+============================================================================= */
+
+function toggleLogPanel() {
+  bottomPanelOpen = !bottomPanelOpen;
+  const panel = document.getElementById('bottom-panel');
+  const resizer = document.getElementById('bottom-panel-resizer');
+  if (bottomPanelOpen) {
+    panel.classList.add('open');
+    resizer.classList.add('visible');
+  } else {
+    panel.classList.remove('open');
+    resizer.classList.remove('visible');
+  }
+}
+
+function switchBottomTab(name) {
+  currentBottomTab = name;
+  document.querySelectorAll('.bottom-tab').forEach(function(el) {
+    el.classList.toggle('active', el.getAttribute('data-panel') === name);
+  });
+  document.getElementById('log-output').style.display = name === 'output' ? 'block' : 'none';
+  document.getElementById('problems-list').style.display = name === 'problems' ? 'block' : 'none';
+}
+
+function appendLog(text) {
+  const el = document.getElementById('log-output');
+  el.textContent += text + '\n';
+  const content = document.getElementById('bottom-panel-content');
+  content.scrollTop = content.scrollHeight;
+}
+
+function clearLog() {
+  document.getElementById('log-output').textContent = '';
+  document.getElementById('problems-list').innerHTML = '';
+}
+
+function renderProblems(errors) {
+  const list = document.getElementById('problems-list');
+  list.innerHTML = '';
+  errors.forEach(function(err) {
+    const item = document.createElement('div');
+    item.className = 'problem-item';
+    item.innerHTML =
+      '<span class="problem-icon">!</span>' +
+      '<span class="problem-line">Line ' + (err.line || '?') + '</span>' +
+      '<span class="problem-msg">' + escapeHtml(err.message || 'Unknown error') + '</span>';
+    item.onclick = function() {
+      if (err.line) {
+        editor.setCursor({ line: err.line - 1, ch: 0 });
+        editor.focus();
+      }
+    };
+    list.appendChild(item);
+  });
+}
+
+/* =============================================================================
+   DOCUMENT OUTLINE
+============================================================================= */
+
+function toggleOutline() {
+  outlineVisible = !outlineVisible;
+  document.getElementById('outline-panel').style.display = outlineVisible ? 'block' : 'none';
+}
+
+function debounceUpdateOutline() {
+  if (outlineUpdateTimer) clearTimeout(outlineUpdateTimer);
+  outlineUpdateTimer = setTimeout(updateOutline, 500);
+}
+
+function updateOutline() {
+  const panel = document.getElementById('outline-panel');
+  panel.innerHTML = '';
+  if (!editor) return;
+
+  const content = editor.getValue();
+  const lines = content.split('\n');
+  const regex = /\\(chapter|section|subsection|subsubsection)\*?\{([^}]*)\}/;
+
+  lines.forEach(function(line, idx) {
+    const match = line.match(regex);
+    if (match) {
+      const level = match[1];
+      const title = match[2];
+      const item = document.createElement('div');
+      item.className = 'outline-item level-' + level;
+      item.textContent = title || '(empty)';
+      item.onclick = function() {
+        editor.setCursor({ line: idx, ch: 0 });
+        editor.scrollIntoView({ line: idx, ch: 0 }, 100);
+        editor.focus();
+      };
+      panel.appendChild(item);
+    }
+  });
+
+  if (panel.children.length === 0) {
+    panel.innerHTML = '<div style="padding:8px;font-size:11px;color:var(--comment);">No headings found</div>';
+  }
+}
+
+/* =============================================================================
+   NEW FILE MODAL (Template Gallery)
+============================================================================= */
+
+function showNewFileModal() {
+  let selectedTemplate = 'blank';
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
+
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+
+  modal.innerHTML =
+    '<div class="modal-title">New File</div>' +
+    '<input class="modal-input" id="new-file-name" placeholder="Filename (e.g. main.tex)" value="main.tex">' +
+    '<div style="font-size:13px;color:var(--comment);margin-bottom:10px;">Choose a template:</div>' +
+    '<div class="template-grid" id="template-grid"></div>' +
+    '<div class="modal-actions">' +
+    '<button class="modal-btn" onclick="this.closest(\'.modal-overlay\').remove()">Cancel</button>' +
+    '<button class="modal-btn primary" id="new-file-ok">Create</button>' +
+    '</div>';
+
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  // Render template cards
+  const grid = modal.querySelector('#template-grid');
+  Object.keys(TEMPLATES).forEach(function(key) {
+    const t = TEMPLATES[key];
+    const card = document.createElement('div');
+    card.className = 'template-card' + (key === selectedTemplate ? ' selected' : '');
+    card.setAttribute('data-key', key);
+    card.innerHTML =
+      '<div class="template-card-icon">' + t.icon + '</div>' +
+      '<div class="template-card-name">' + t.name + '</div>' +
+      '<div class="template-card-desc">' + t.desc + '</div>';
+    card.onclick = function() {
+      selectedTemplate = key;
+      grid.querySelectorAll('.template-card').forEach(function(c) { c.classList.remove('selected'); });
+      card.classList.add('selected');
+    };
+    grid.appendChild(card);
+  });
+
+  // OK button
+  modal.querySelector('#new-file-ok').onclick = function() {
+    const filename = modal.querySelector('#new-file-name').value.trim();
+    if (!filename) {
+      showToast('Please enter a filename', 'error');
+      return;
+    }
+    const content = TEMPLATES[selectedTemplate].content;
+    overlay.remove();
+    createFile(filename, content);
+  };
+
+  // Focus input
+  setTimeout(function() { modal.querySelector('#new-file-name').focus(); }, 50);
+}
+
+/* =============================================================================
+   INSTALL PACKAGE
+============================================================================= */
+
+function promptInstallPackage() {
+  const pkg = prompt('Package name to install:');
+  if (!pkg) return;
+  installPackage(pkg);
+}
+
+async function installPackage(packageName) {
+  setStatus('compiling', 'Installing ' + packageName + '...');
+  showToast('Installing package: ' + packageName);
+
+  try {
+    const resp = await fetch('/install-package', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ package_name: packageName })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('Package installed: ' + packageName, 'success');
+      if (data.output) appendLog(data.output);
+    } else {
+      showToast('Install failed: ' + (data.error || ''), 'error');
+      if (data.output) appendLog(data.output);
+    }
+    setStatus('ready', 'Ready');
+  } catch (e) {
+    showToast('Install error: ' + e.message, 'error');
+    setStatus('error', 'Install error');
+  }
+}
+
+/* =============================================================================
+   RESIZERS
+============================================================================= */
+
+function initResizers() {
+  // Editor-PDF horizontal resizer
+  initHResizer('editor-pdf-resizer', 'editor-pane', 'pdf-pane');
+
+  // Sidebar resizer
+  initSidebarResizer();
+
+  // Bottom panel resizer
+  initBottomResizer();
+}
+
+function initHResizer(resizerId, leftId, rightId) {
+  const resizer = document.getElementById(resizerId);
+  const leftEl = document.getElementById(leftId);
+  const rightEl = document.getElementById(rightId);
+  let startX, startLeftW, startRightW;
+
+  resizer.addEventListener('mousedown', function(e) {
+    e.preventDefault();
+    startX = e.clientX;
+    startLeftW = leftEl.getBoundingClientRect().width;
+    startRightW = rightEl.getBoundingClientRect().width;
+
+    function onMove(e) {
+      const dx = e.clientX - startX;
+      const totalW = startLeftW + startRightW;
+      const newLeft = Math.max(200, Math.min(totalW - 200, startLeftW + dx));
+      leftEl.style.flex = 'none';
+      leftEl.style.width = newLeft + 'px';
+      rightEl.style.flex = '1';
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (editor) editor.refresh();
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+}
+
+function initSidebarResizer() {
+  const resizer = document.getElementById('sidebar-resize');
+  const sidebar = document.getElementById('sidebar');
+  let startX, startW;
+
+  resizer.addEventListener('mousedown', function(e) {
+    e.preventDefault();
+    startX = e.clientX;
+    startW = sidebar.getBoundingClientRect().width;
+
+    function onMove(e) {
+      const dx = e.clientX - startX;
+      const newW = Math.max(140, Math.min(500, startW + dx));
+      sidebar.style.width = newW + 'px';
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (editor) editor.refresh();
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+}
+
+function initBottomResizer() {
+  const resizer = document.getElementById('bottom-panel-resizer');
+  const panel = document.getElementById('bottom-panel');
+  let startY, startH;
+
+  resizer.addEventListener('mousedown', function(e) {
+    e.preventDefault();
+    startY = e.clientY;
+    startH = panel.getBoundingClientRect().height;
+
+    function onMove(e) {
+      const dy = startY - e.clientY;
+      const newH = Math.max(80, Math.min(600, startH + dy));
+      panel.style.height = newH + 'px';
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (editor) editor.refresh();
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+}
+
+/* =============================================================================
+   KEYBOARD SHORTCUTS
+============================================================================= */
+
+function initKeyboardShortcuts() {
+  document.addEventListener('keydown', function(e) {
+    // Ctrl+S
+    if (e.ctrlKey && !e.shiftKey && e.key === 's') {
+      e.preventDefault();
+      saveDocument();
+    }
+    // Ctrl+Enter
+    if (e.ctrlKey && e.key === 'Enter') {
+      e.preventDefault();
+      compileLatex();
+    }
+    // Ctrl+Shift+P
+    if (e.ctrlKey && e.shiftKey && (e.key === 'P' || e.key === 'p')) {
+      e.preventDefault();
+      promptInstallPackage();
+    }
+    // Ctrl+B
+    if (e.ctrlKey && !e.shiftKey && (e.key === 'B' || e.key === 'b')) {
+      // Only if not in editor (CodeMirror handles its own)
+      // We handle in extraKeys above, but this catches outside editor
+    }
+    // Ctrl+`
+    if (e.ctrlKey && e.key === '`') {
+      e.preventDefault();
+      toggleLogPanel();
+    }
+    // Escape
+    if (e.key === 'Escape') {
+      hideContextMenu();
+      // Close modals
+      const modal = document.querySelector('.modal-overlay');
+      if (modal) modal.remove();
+    }
+  });
+}
+
+/* =============================================================================
+   BEFOREUNLOAD (unsaved changes)
+============================================================================= */
+
+window.addEventListener('beforeunload', function(e) {
+  const hasModified = tabs.some(function(t) { return t.modified; });
+  if (hasModified) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+/* =============================================================================
+   STATUS & TOAST
+============================================================================= */
+
+function setStatus(state, text) {
+  const dot = document.getElementById('status-dot');
+  const txt = document.getElementById('status-text');
+  dot.className = 'status-dot';
+  if (state === 'compiling' || state === 'saving') dot.classList.add('compiling');
+  else if (state === 'error') dot.classList.add('error');
+  txt.textContent = text || '';
+}
+
+function showToast(message, type) {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.className = 'show' + (type ? ' ' + type : '');
+  setTimeout(function() { toast.className = ''; }, 2500);
+}
+
+/* =============================================================================
+   UTILITIES
+============================================================================= */
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function escapeAttr(str) {
+  return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+</script>
+</body>
+</html>
