@@ -1,0 +1,9 @@
+# Claude Code
+.claude/
+
+# Compiled output / working files
+output/
+
+# Personal document folders
+jobs/
+cvs/

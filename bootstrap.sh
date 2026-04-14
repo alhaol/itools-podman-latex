@@ -11,6 +11,14 @@ PORT=7777
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUTPUT_DIR="${SCRIPT_DIR}/output"
 
+# On Windows (Git Bash / MSYS2), convert the POSIX path to a Windows path
+# so Podman can understand the volume mount.
+if command -v cygpath &>/dev/null; then
+  OUTPUT_DIR_MOUNT="$(cygpath -w "${OUTPUT_DIR}")"
+else
+  OUTPUT_DIR_MOUNT="${OUTPUT_DIR}"
+fi
+
 echo ""
 echo "========================================="
 echo " LaTeX Editor — Bootstrap"
@@ -34,7 +42,7 @@ echo "Starting LaTeX Editor container..."
 podman run -d \
     --name "$CONTAINER_NAME" \
     -p "${PORT}:8080" \
-    -v "${OUTPUT_DIR}:/data/output:Z" \
+    -v "${OUTPUT_DIR_MOUNT}:/data/output:Z" \
     "$IMAGE_NAME"
 
 # ---- Health check ----

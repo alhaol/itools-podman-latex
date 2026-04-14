@@ -2134,7 +2134,7 @@ async function compileLatex() {
       const placeholder = document.getElementById('pdf-placeholder');
       placeholder.style.display = 'none';
       iframe.style.display = 'block';
-      iframe.src = data.pdf_url;
+      iframe.src = data.pdf_url + '?t=' + Date.now();
       applyPdfZoom();
 
       iframe.onload = function() {

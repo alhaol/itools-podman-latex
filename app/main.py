@@ -68,7 +68,7 @@ async def compile_latex(request: Request):
     filename = body.get("filename", "document")
     use_bibtex = body.get("use_bibtex", False)
 
-    filename = Path(filename).name
+    filename = Path(filename).stem  # strip any extension (.tex, etc.)
     if not filename:
         filename = "document"
 
@@ -134,6 +134,8 @@ async def compile_latex(request: Request):
                 cwd=str(OUTPUT_DIR), capture_output=True, text=True, timeout=120,
             )
             compile_log += "\n=== pdflatex pass 3 ===\n" + result.stdout
+            if result.stderr:
+                compile_log += "\nSTDERR:\n" + result.stderr
 
     except subprocess.TimeoutExpired:
         return JSONResponse(
@@ -227,7 +229,7 @@ async def save_file(request: Request):
     body = await request.json()
     latex_content = body.get("latex_content", "")
     filename = body.get("filename", "document")
-    filename = Path(filename).name
+    filename = Path(filename).stem  # strip any extension (.tex, etc.)
     if not filename:
         filename = "document"
     tex_path = OUTPUT_DIR / f"{filename}.tex"
@@ -373,12 +375,13 @@ async def upload_file(file: UploadFile = File(...), dest_dir: str = Form("")):
     if parent is None:
         return JSONResponse(content={"success": False, "error": "Invalid dest"}, status_code=400)
     parent.mkdir(parents=True, exist_ok=True)
-    target = parent / file.filename
+    safe_filename = Path(file.filename).name if file.filename else "upload"
+    target = parent / safe_filename
     try:
         content = await file.read()
         target.write_bytes(content)
         rel = str(target.relative_to(OUTPUT_DIR))
-        return JSONResponse(content={"success": True, "path": rel, "filename": file.filename})
+        return JSONResponse(content={"success": True, "path": rel, "filename": safe_filename})
     except Exception as e:
         return JSONResponse(content={"success": False, "error": str(e)}, status_code=500)
 
